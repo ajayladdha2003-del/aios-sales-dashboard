@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>AIOS Sales</title>
@@ -76,6 +76,12 @@ label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:4px
 .err{background:var(--badbg);color:var(--bad);border-radius:12px;padding:12px 14px;margin-bottom:12px}
 .testbar{background:var(--warnbg);color:var(--warn);font-size:12px;font-weight:600;padding:5px 12px;text-align:center}
 dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,380px)}dialog::backdrop{background:rgba(16,24,40,.5)}
+.row .tm:empty::before{content:"Any"}
+.fab{position:fixed;right:24px;bottom:24px;min-height:52px;padding:0 22px;border-radius:999px;border:0;background:var(--ink);color:#fff;font-weight:600;z-index:6}
+details>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:32px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:"Show";font-size:13px;color:var(--brand);font-weight:600}
+details[open]>summary::after{content:"Hide"}
 nav.bot{display:none}
 @media (max-width:820px){
   nav.side{display:none}
@@ -86,6 +92,24 @@ nav.bot{display:none}
   nav.bot a.on{color:var(--brand2);font-weight:600}
   nav.bot a.on::after{content:"";width:20px;height:3px;border-radius:2px;background:var(--brand);margin-top:4px}
   .hide-s{display:none}
+  main{padding-bottom:160px}
+  nav.bot{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  .fab{right:14px;bottom:calc(78px + env(safe-area-inset-bottom))}
+  .card{padding:14px 16px;border-radius:14px}
+  .g3{grid-template-columns:1fr 1fr;gap:10px}
+  .g3 .hero{grid-column:1/-1}
+  .hero .t{font-size:21px}
+  .hero .btn{flex:1;justify-content:center}
+  .big{font-size:28px}
+  .row{gap:8px}
+  .row .tm{flex-basis:40px}
+  .row .tm:empty{display:none}
+  .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;margin-right:-14px;padding-right:14px}
+  .chip{flex:none}
+  .bkbtns{width:100%}
+  .bkbtns .btn{flex:1;padding:0 6px}
+  .steps span{font-size:11px}
+  dialog{margin:auto auto 0;width:100%;max-width:100%;border-radius:18px 18px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom));max-height:90vh;overflow-y:auto}
 }
 </style>
 </head>
@@ -104,6 +128,7 @@ nav.bot{display:none}
 <nav class="bot" aria-label="Main">
   <a href="#today" data-nav="today">Today</a><a href="#bucket" data-nav="bucket">Bucket</a><a href="#leads" data-nav="leads">Leads</a>
 </nav>
+<button class="fab" data-act="newnote" id="fab" hidden>+ Add note</button>
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
 <script>
 const API = 'https://dxcfcfvdfqurdjjepxgu.supabase.co/functions/v1/sales-dash';
@@ -143,7 +168,7 @@ function todoRow(t, o = {}) {
   const late = t.due_date && t.due_date < D.today && !done;
   return `<div class="row ${done ? 'done' : ''}">
     <button class="chk" data-act="${done ? 'reopen' : 'done'}" data-id="${t.id}" aria-label="${done ? 'Mark not done' : 'Mark done'}: ${esc(t.text)}"><span>${done ? check : ''}</span></button>
-    ${o.noTime ? '' : `<div class="tm">${esc(t.due_time || (o.showDate && t.due_date ? '' : 'Any'))}</div>`}
+    ${o.noTime ? '' : `<div class="tm">${esc(t.due_time || '')}</div>`}
     <div class="grow"><div style="font-weight:${done ? 400 : 600}">${esc(t.text)}</div>
       <div class="sub" style="font-size:13px">${t.lead ? `<a href="#lead/${t.lead_id}">${esc(t.lead)}</a>` : ''}${o.showDate && t.due_date ? ` · ${nice(t.due_date)}${t.due_time ? ' ' + t.due_time : ''}` : ''}${t.origin === 'sir' ? ' · from sir' : ''}${late ? ` <span class="pill w">from ${nice(t.due_date)}</span>` : ''}</div></div>
     ${done ? '' : `<button class="btn q" style="padding:0 8px" data-act="pick" data-id="${t.id}">Move</button>`}
@@ -174,6 +199,7 @@ function vToday() {
       <div class="card"><h2 style="margin-bottom:6px">Today</h2>${list.length ? list.map(t => todoRow(t)).join('') : '<div class="empty">Nothing dated for today. Send a note to the bot or pick from the bucket.</div>'}</div>
       <div class="grid" style="align-content:start">
         ${D.unfiled.length ? `<div class="card"><h2 style="margin-bottom:6px">Not filed yet</h2>${D.unfiled.map(u => `<div class="row"><div class="grow">${esc(u.text)}</div></div>`).join('')}<div class="sub" style="font-size:13px;margin-top:6px">Send <b>hi</b> to the bot; it will ask which lead each one is about.</div></div>` : ''}
+        ${bucket.length ? `<div class="card"><h2 style="margin-bottom:6px">Needs a date</h2>${[...bucket].sort((a, c) => (c.age_days || 0) - (a.age_days || 0)).slice(0, 2).map(t => `<div class="row"><span class="pill ${t.age_days >= 7 ? 'b' : t.age_days >= 2 ? 'w' : 'g'}">${t.age_days ? t.age_days + 'd' : 'New'}</span><div class="grow" style="font-weight:600">${esc(t.text)}</div><button class="btn" data-act="pick" data-id="${t.id}">Set date</button></div>`).join('')}${bucket.length > 2 ? `<a href="#bucket" style="display:block;padding-top:10px;border-top:1px solid var(--line);font-weight:600">See all ${bucket.length}</a>` : ''}</div>` : ''}
         <div class="card"><h2 style="margin-bottom:6px">Captured today</h2>${D.captured.length ? D.captured.map(h => `<div class="row"><div class="tm">${esc(h.at)}</div><div class="grow"><a href="#lead/${h.lead_id}" style="font-weight:600;text-decoration:none;color:var(--ink)">${esc(h.lead)}</a><div class="sub" style="font-size:13px">${esc(h.text)}</div></div></div>`).join('') : '<div class="empty">No notes yet today.</div>'}</div>
       </div>
     </section></div>`;
@@ -185,7 +211,7 @@ function vBucket() {
     <div class="card">${b.length ? b.map(t => `<div class="row" style="flex-wrap:wrap">
       <span class="pill ${t.age_days >= 7 ? 'b' : t.age_days >= 2 ? 'w' : 'g'}" style="flex:0 0 62px;text-align:center">${t.age_days ? t.age_days + ' day' + (t.age_days > 1 ? 's' : '') : 'New'}</span>
       <div class="grow" style="flex:1 1 220px"><div style="font-weight:600">${esc(t.text)}</div><div class="sub" style="font-size:13px">${t.lead ? `<a href="#lead/${t.lead_id}">${esc(t.lead)}</a>` : 'No lead'}${t.origin === 'sir' ? ' · from sir' : ''}</div></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-act="date" data-id="${t.id}" data-d="${D.today}">Today</button><button class="btn" data-act="date" data-id="${t.id}" data-d="${addDays(D.today, 1)}">Tomorrow</button><button class="btn p" data-act="pick" data-id="${t.id}">Pick a date</button><button class="btn q" data-act="drop" data-id="${t.id}">Drop</button></div></div>`).join('') : '<div class="empty">Your bucket is empty. Everything has a date.</div>'}</div></div>`;
+      <div class="bkbtns" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-act="date" data-id="${t.id}" data-d="${D.today}">Today</button><button class="btn" data-act="date" data-id="${t.id}" data-d="${addDays(D.today, 1)}">Tomorrow</button><button class="btn p" data-act="pick" data-id="${t.id}">Pick a date</button><button class="btn q" data-act="drop" data-id="${t.id}">Drop</button></div></div>`).join('') : '<div class="empty">Your bucket is empty. Everything has a date.</div>'}</div></div>`;
 }
 
 function vLeads() {
@@ -217,6 +243,8 @@ function vLead() {
     <a href="#leads" style="font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center">‹ All leads</a>
     <header style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div style="flex:1 1 260px"><h1>${esc(l.name)}</h1><div class="sub">${esc(l.company || 'No company')}${l.status !== 'active' ? ` · <b>${esc(l.status)}</b>${l.lost_reason ? ' (' + esc(l.lost_reason) + ')' : ''}${l.parked_until ? ' until ' + nice(l.parked_until) : ''}` : ''}</div></div>
       <button class="btn" data-act="edit">Edit details</button></header>
+    ${LEAD.todos[0] ? `<div class="card hero"><div class="k">Next step · ${LEAD.todos[0].due_date ? nice(LEAD.todos[0].due_date) + (LEAD.todos[0].due_time ? ' ' + LEAD.todos[0].due_time : '') : 'no date yet'}</div><div class="t">${esc(LEAD.todos[0].text)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn w" data-act="done" data-id="${LEAD.todos[0].id}">Mark done</button><button class="btn o" data-act="pick" data-id="${LEAD.todos[0].id}">${LEAD.todos[0].due_date ? 'Move date' : 'Set date'}</button></div></div>` : ''}
     ${LEAD.offerings.map(o => { const st = D.stages.filter(s => s.track_id === o.track_id);
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="tag ${esc(o.track_id)}">${esc(o.offering)}</span>
         <label style="flex-direction:row;align-items:center;gap:8px">Stage <select data-act="stage" data-lo="${o.id}" style="width:auto">${st.map(s => `<option value="${s.id}" ${s.id == o.stage_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
@@ -231,11 +259,11 @@ function vLead() {
         <div class="card"><h2 style="margin-bottom:10px">Everything that happened</h2>${LEAD.history.map((h, i) => `<div class="tl"><div class="dot"><b></b>${i < LEAD.history.length - 1 ? '<i></i>' : ''}</div><div class="grow" style="min-width:0"><div class="sub" style="font-size:12px">${nice(h.d)} ${h.t} · ${esc(h.kind)}</div><div>${esc(h.text)}</div></div></div>`).join('') || '<div class="empty">No history.</div>'}</div>
       </div>
       <div class="grid">
-        <div class="card"><h2 style="margin-bottom:10px">Details</h2><div class="kv">
+        <details class="card" ${innerWidth > 820 ? 'open' : ''}><summary><h2>Details</h2></summary><div class="kv" style="margin-top:10px">
           <div>Phone</div><div>${esc(l.phone || '—')}</div><div>Email</div><div>${esc(l.email || '—')}</div><div>Company</div><div>${esc(l.company || '—')}</div>
           <div>City</div><div>${esc(l.city || '—')}</div><div>Business</div><div>${esc(l.business || '—')}</div><div>LinkedIn</div><div>${esc(l.linkedin || '—')}</div>
           <div>Came from</div><div>${esc(l.source || '—')}</div><div>Added</div><div>${nice(l.created)}</div><div>Last contact</div><div>${l.last_contact ? nice(l.last_contact) : 'none yet'}</div>
-          ${ex.map(([k, v]) => `<div>${esc(k.replace(/_/g, ' '))}</div><div>${esc(v)}</div>`).join('')}</div></div>
+          ${ex.map(([k, v]) => `<div>${esc(k.replace(/_/g, ' '))}</div><div>${esc(v)}</div>`).join('')}</div></details>
         ${LEAD.others.length ? `<div class="card"><h2 style="margin-bottom:6px">Other people here</h2>${LEAD.others.map(o => `<a class="lead" href="#lead/${o.id}">${esc(o.name)}</a>`).join('')}</div>` : ''}
         <div class="card"><button class="btn" data-act="archive" style="color:var(--bad);border-color:#FDA29B">${l.status === 'archived' ? 'Restore this lead' : 'Remove from my lists'}</button><div class="sub" style="font-size:13px;margin-top:6px">${l.status === 'archived' ? 'Brings the lead back to your lists.' : 'The lead is archived, not deleted. Its history is kept.'}</div></div>
       </div>
@@ -252,6 +280,7 @@ function render() {
   $('#nBucket').textContent = D.todos.filter(t => t.status === 'open' && !t.due_date).length;
   $('#nLeads').textContent = D.leads.length;
   $('#who').textContent = D.me.name;
+  $('#fab').hidden = false;
   $('#testbar').innerHTML = D.me.test ? '<div class="testbar">Test account · dummy data</div>' : '';
   const body = r.v === 'today' ? vToday() : r.v === 'bucket' ? vBucket() : r.v === 'leads' ? vLeads() : vLead();
   $('#main').innerHTML = (flash ? `<div class="err" role="alert">${esc(flash)}</div>` : '') + body;
@@ -271,7 +300,7 @@ window.addEventListener('hashchange', async () => { const r = route(); if (r.v =
 // --- actions
 async function act(body) { const j = await api(body); if (j.error) flash = j.error === 'login' ? 'Your link has expired. Send "dashboard" to the bot for a new one.' : j.error; await refresh(); return !j.error; }
 function pickDate(id) {
-  $('#dlgForm').innerHTML = `<h2 style="margin-bottom:12px">Pick a date</h2><label>Date<input type="date" id="pd" min="${D.today}" value="${addDays(D.today, 1)}" required></label><label style="margin-top:10px">Time (optional)<input type="time" id="pt"></label>
+  $('#dlgForm').innerHTML = `<h2 style="margin-bottom:12px">Pick a date</h2><div class="chips" style="margin-bottom:10px"><button type="button" class="chip" data-setd="${D.today}">Today</button><button type="button" class="chip" data-setd="${addDays(D.today, 1)}">Tomorrow</button><button type="button" class="chip" data-setd="${addDays(D.today, ((8 - dObj(D.today).getUTCDay()) % 7) || 7)}">Monday</button><button type="button" class="chip" data-setd="${addDays(D.today, 7)}">In a week</button></div><label>Date<input type="date" id="pd" min="${D.today}" value="${addDays(D.today, 1)}" required></label><label style="margin-top:10px">Time (optional)<input type="time" id="pt"></label>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="btn" value="cancel">Cancel</button><button class="btn p" value="ok">Save</button></div>`;
   const dlg = $('#dlg'); dlg.returnValue = ''; dlg.showModal();
   dlg.onclose = () => { if (dlg.returnValue === 'ok' && $('#pd').value) act({ action: 'todo', op: 'date', id, date: $('#pd').value, time: $('#pt').value || null }); };
@@ -283,13 +312,38 @@ function editLead() {
   const dlg = $('#dlg'); dlg.returnValue = ''; dlg.showModal();
   dlg.onclose = () => { if (dlg.returnValue !== 'ok') return; const g = k => $('#e_' + k).value; act({ action: 'lead_edit', id: l.id, name: g('name'), phone: g('phone'), email: g('email'), company: g('company'), city: g('city'), business: g('business'), linkedin: g('linkedin'), address: l.address }); };
 }
+const leadLabel = l => l.name + (l.company ? ' · ' + l.company : '');
+function newNote() {
+  const cur = route().v === 'lead' && LEAD ? leadLabel(LEAD.lead) : '';
+  $('#dlgForm').innerHTML = `<h2 style="margin-bottom:8px">Add a note</h2>
+    <label>Lead<input type="text" id="nn_lead" list="nn_list" value="${esc(cur)}" placeholder="Start typing a name" autocomplete="off"></label><datalist id="nn_list">${D.leads.map(l => `<option value="${esc(leadLabel(l))}">`).join('')}</datalist>
+    <label style="margin-top:8px">Note<textarea id="nn_text" placeholder="Spoke to him, wants the plan by Monday"></textarea></label>
+    <label style="margin-top:8px">To-do date (optional)<input type="date" id="nn_date" min="${D.today}"></label>
+    <label style="flex-direction:row;align-items:center;gap:10px;margin-top:8px;min-height:44px;font-size:14px;color:var(--ink)"><input type="checkbox" id="nn_task" style="width:20px;height:20px;flex:none"> It is a task (goes to the bucket if there is no date)</label>
+    <div id="nn_err" role="alert" style="color:var(--bad);font-size:13px;min-height:18px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn" value="cancel">Cancel</button><button type="button" class="btn p" data-act="nnsave">Save</button></div>`;
+  const dlg = $('#dlg'); dlg.onclose = null; dlg.returnValue = ''; dlg.showModal();
+}
+function saveNewNote() {
+  const v = $('#nn_lead').value.trim().toLowerCase(), text = $('#nn_text').value.trim();
+  let m = D.leads.filter(l => leadLabel(l).toLowerCase() === v);
+  if (!m.length) m = D.leads.filter(l => l.name.toLowerCase() === v);
+  if (!m.length && v) m = D.leads.filter(l => leadLabel(l).toLowerCase().includes(v));
+  if (m.length !== 1) { $('#nn_err').textContent = m.length ? 'More than one lead matches. Pick one from the list.' : 'Pick a lead from the list. New people are added through the bot.'; return; }
+  if (!text) { $('#nn_err').textContent = 'Write a note first.'; return; }
+  const body = { action: 'note', lead_id: m[0].id, text, date: $('#nn_date').value || null, bucket: $('#nn_task').checked };
+  $('#dlg').close(); act(body);
+}
 function confirmBox(text, yes, fn) {
   $('#dlgForm').innerHTML = `<p style="margin:0 0 16px">${esc(text)}</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" value="cancel">Cancel</button><button class="btn p" value="ok">${esc(yes)}</button></div>`;
   const dlg = $('#dlg'); dlg.returnValue = ''; dlg.showModal(); dlg.onclose = () => { if (dlg.returnValue === 'ok') fn(); };
 }
 document.addEventListener('click', e => {
+  const sd = e.target.closest('[data-setd]'); if (sd) { $('#pd').value = sd.dataset.setd; return; }
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT') return;
   const a = b.dataset.act, id = +b.dataset.id;
+  if (a === 'newnote') return newNote();
+  if (a === 'nnsave') return saveNewNote();
   if (a === 'done' || a === 'reopen' || a === 'drop') { if (a === 'drop') confirmBox('Drop this item? It will leave your bucket.', 'Drop', () => act({ action: 'todo', op: 'drop', id })); else act({ action: 'todo', op: a, id }); }
   else if (a === 'date') act({ action: 'todo', op: 'date', id, date: b.dataset.d });
   else if (a === 'pick') pickDate(id);
@@ -300,7 +354,7 @@ document.addEventListener('click', e => {
   else if (a === 'note') { const t = $('#noteText').value.trim(); if (!t) { $('#noteErr').textContent = 'Write a note first.'; return; } act({ action: 'note', lead_id: LEAD.lead.id, text: t, date: $('#noteDate').value || null }); }
 });
 document.addEventListener('change', e => { const s = e.target.closest('select[data-act="stage"]'); if (s) act({ action: 'stage', lead_offering_id: +s.dataset.lo, stage_id: +s.value }); });
-document.addEventListener('input', e => { if (e.target.id === 'q') { filter.q = e.target.value; const q = filter.q.toLowerCase(); $('#leadList').innerHTML = leadRows(D.leads.filter(l => (!q || (l.name + ' ' + (l.company || '') + ' ' + (l.phone || '')).toLowerCase().includes(q)) && (!filter.off || l.offerings.some(o => o.offering === filter.off)) && (!filter.silent || (l.status === 'active' && (daysAgo(l.last_contact) ?? 999) >= 90)))); } if (e.target.id === 'noteText') $('#noteErr').textContent = ''; });
+document.addEventListener('input', e => { if (e.target.id === 'q') { filter.q = e.target.value; const q = filter.q.toLowerCase(); $('#leadList').innerHTML = leadRows(D.leads.filter(l => (!q || (l.name + ' ' + (l.company || '') + ' ' + (l.phone || '')).toLowerCase().includes(q)) && (!filter.off || l.offerings.some(o => o.offering === filter.off)) && (!filter.silent || (l.status === 'active' && (daysAgo(l.last_contact) ?? 999) >= 90)))); } if (e.target.id === 'noteText') $('#noteErr').textContent = ''; if (/^nn_/.test(e.target.id) && $('#nn_err')) $('#nn_err').textContent = ''; });
 boot();
 </script>
 </body>
