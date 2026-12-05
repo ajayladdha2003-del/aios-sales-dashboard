@@ -221,7 +221,7 @@ function vLeads() {
     && (!filter.silent || (l.status === 'active' && (daysAgo(l.last_contact) ?? 999) >= 90)));
   const silentN = D.leads.filter(l => l.status === 'active' && (daysAgo(l.last_contact) ?? 999) >= 90).length;
   const cnt = n => D.leads.filter(l => l.offerings.some(o => o.offering === n)).length;
-  return `<div class="grid" style="gap:16px"><header><h1>Leads</h1><div class="sub">${D.leads.length} people you are selling to.</div></header>
+  return `<div class="grid" style="gap:16px"><header style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div style="flex:1 1 220px"><h1>Leads</h1><div class="sub">${D.leads.length} people you are selling to.</div></div><button class="btn d" data-act="addlead">+ Add lead</button></header>
     <label>Find a lead<input type="search" id="q" value="${esc(filter.q)}" placeholder="Name, company or phone" autocomplete="off"></label>
     <div class="chips"><button class="chip ${!filter.off && !filter.silent ? 'on' : ''}" data-act="foff" data-v="">All ${D.leads.length}</button>
       ${D.offerings.filter(o => cnt(o.name)).map(o => `<button class="chip ${filter.off === o.name ? 'on' : ''}" data-act="foff" data-v="${esc(o.name)}">${esc(o.name)} ${cnt(o.name)}</button>`).join('')}
@@ -334,6 +334,34 @@ function saveNewNote() {
   const body = { action: 'note', lead_id: m[0].id, text, date: $('#nn_date').value || null, bucket: $('#nn_task').checked };
   $('#dlg').close(); act(body);
 }
+function addLead() {
+  const src = ['event', 'visiting card', 'from sir', 'inbound', 'referral', 'other'];
+  const fld = (k, lab, type = 'text', ph = '') => `<label style="margin-top:8px">${lab}<input type="${type}" id="al_${k}" placeholder="${esc(ph)}" autocomplete="off"><span class="fe" id="ae_${k}" style="color:var(--bad);font-size:12px"></span></label>`;
+  $('#dlgForm').innerHTML = `<h2 style="margin-bottom:4px">Add a lead</h2><div class="sub" style="font-size:13px">Fields with * are needed.</div>
+    ${fld('name', 'Name *', 'text', 'Rahul Sharma')}${fld('phone', 'Phone *', 'tel', '98300 12345')}${fld('company', 'Company', 'text', 'Acme Steels')}${fld('email', 'Email', 'email', 'rahul@acme.in')}
+    <label style="margin-top:8px">What are we selling? *<select id="al_offering"><option value="">Pick one</option>${D.offerings.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><span class="fe" id="ae_offering" style="color:var(--bad);font-size:12px"></span></label>
+    <label style="margin-top:8px">Where did they come from?<select id="al_source"><option value="">Not sure</option>${src.map(x => `<option>${x}</option>`).join('')}</select></label>
+    <label style="margin-top:8px">First note (optional)<textarea id="al_note" placeholder="Met at the travel event, wants a plan for 12 staff"></textarea></label>
+    <label style="margin-top:8px">Follow-up date (optional)<input type="date" id="al_date" min="${D.today}"><span class="fe" id="ae_date" style="color:var(--bad);font-size:12px"></span></label>
+    <div id="al_err" role="alert" style="color:var(--bad);font-size:13px;min-height:18px;margin-top:6px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button class="btn" value="cancel">Cancel</button><button type="button" class="btn p" data-act="alsave">Add lead</button></div>`;
+  const dlg = $('#dlg'); dlg.onclose = null; dlg.returnValue = ''; dlg.showModal();
+}
+async function saveLead(btn) {
+  const g = k => $('#al_' + k).value.trim();
+  document.querySelectorAll('.fe').forEach(e => e.textContent = ''); $('#al_err').innerHTML = '';
+  const errs = {};
+  if (!g('name')) errs.name = 'Enter the person\'s name.';
+  if (!g('phone')) errs.phone = 'Enter a phone number.'; else { const n = g('phone').replace(/\D/g, '').length; if (n < 10 || n > 13) errs.phone = 'Phone should have 10 to 13 digits.'; }
+  if (!g('offering')) errs.offering = 'Pick what we are selling.';
+  if (Object.keys(errs).length) { for (const [k, v] of Object.entries(errs)) $('#ae_' + k).textContent = v; return; }
+  btn.disabled = true; btn.textContent = 'Adding…';
+  const j = await api({ action: 'lead_add', name: g('name'), phone: g('phone'), company: g('company'), email: g('email'), offering_id: +g('offering'), source: g('source'), note: g('note'), date: g('date') || null });
+  btn.disabled = false; btn.textContent = 'Add lead';
+  if (j.errors) { for (const [k, v] of Object.entries(j.errors)) if ($('#ae_' + k)) $('#ae_' + k).textContent = v; return; }
+  if (j.error) { $('#al_err').innerHTML = esc(j.error) + (j.existing_id ? ` <a href="#lead/${j.existing_id}" onclick="document.querySelector('#dlg').close()">Open it</a>` : ''); return; }
+  $('#dlg').close(); await load(); location.hash = '#lead/' + j.id;
+}
 function confirmBox(text, yes, fn) {
   $('#dlgForm').innerHTML = `<p style="margin:0 0 16px">${esc(text)}</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" value="cancel">Cancel</button><button class="btn p" value="ok">${esc(yes)}</button></div>`;
   const dlg = $('#dlg'); dlg.returnValue = ''; dlg.showModal(); dlg.onclose = () => { if (dlg.returnValue === 'ok') fn(); };
@@ -344,6 +372,8 @@ document.addEventListener('click', e => {
   const a = b.dataset.act, id = +b.dataset.id;
   if (a === 'newnote') return newNote();
   if (a === 'nnsave') return saveNewNote();
+  if (a === 'addlead') return addLead();
+  if (a === 'alsave') return saveLead(b);
   if (a === 'done' || a === 'reopen' || a === 'drop') { if (a === 'drop') confirmBox('Drop this item? It will leave your bucket.', 'Drop', () => act({ action: 'todo', op: 'drop', id })); else act({ action: 'todo', op: a, id }); }
   else if (a === 'date') act({ action: 'todo', op: 'date', id, date: b.dataset.d });
   else if (a === 'pick') pickDate(id);
@@ -354,7 +384,7 @@ document.addEventListener('click', e => {
   else if (a === 'note') { const t = $('#noteText').value.trim(); if (!t) { $('#noteErr').textContent = 'Write a note first.'; return; } act({ action: 'note', lead_id: LEAD.lead.id, text: t, date: $('#noteDate').value || null }); }
 });
 document.addEventListener('change', e => { const s = e.target.closest('select[data-act="stage"]'); if (s) act({ action: 'stage', lead_offering_id: +s.dataset.lo, stage_id: +s.value }); });
-document.addEventListener('input', e => { if (e.target.id === 'q') { filter.q = e.target.value; const q = filter.q.toLowerCase(); $('#leadList').innerHTML = leadRows(D.leads.filter(l => (!q || (l.name + ' ' + (l.company || '') + ' ' + (l.phone || '')).toLowerCase().includes(q)) && (!filter.off || l.offerings.some(o => o.offering === filter.off)) && (!filter.silent || (l.status === 'active' && (daysAgo(l.last_contact) ?? 999) >= 90)))); } if (e.target.id === 'noteText') $('#noteErr').textContent = ''; if (/^nn_/.test(e.target.id) && $('#nn_err')) $('#nn_err').textContent = ''; });
+document.addEventListener('input', e => { if (e.target.id === 'q') { filter.q = e.target.value; const q = filter.q.toLowerCase(); $('#leadList').innerHTML = leadRows(D.leads.filter(l => (!q || (l.name + ' ' + (l.company || '') + ' ' + (l.phone || '')).toLowerCase().includes(q)) && (!filter.off || l.offerings.some(o => o.offering === filter.off)) && (!filter.silent || (l.status === 'active' && (daysAgo(l.last_contact) ?? 999) >= 90)))); } if (e.target.id === 'noteText') $('#noteErr').textContent = ''; if (/^nn_/.test(e.target.id) && $('#nn_err')) $('#nn_err').textContent = ''; if (/^al_/.test(e.target.id) && $('#ae_' + e.target.id.slice(3))) $('#ae_' + e.target.id.slice(3)).textContent = ''; });
 boot();
 </script>
 </body>
