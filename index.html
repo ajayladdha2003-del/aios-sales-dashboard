@@ -198,7 +198,7 @@ function vToday() {
     <section class="grid g2">
       <div class="card"><h2 style="margin-bottom:6px">Today</h2>${list.length ? list.map(t => todoRow(t)).join('') : '<div class="empty">Nothing dated for today. Send a note to the bot or pick from the bucket.</div>'}</div>
       <div class="grid" style="align-content:start">
-        ${D.unfiled.length ? `<div class="card"><h2 style="margin-bottom:6px">Not filed yet</h2>${D.unfiled.map(u => `<div class="row"><div class="grow">${esc(u.text)}</div></div>`).join('')}<div class="sub" style="font-size:13px;margin-top:6px">Send <b>hi</b> to the bot; it will ask which lead each one is about.</div></div>` : ''}
+        ${D.unfiled.length ? `<div class="card"><h2 style="margin-bottom:6px">Not filed yet</h2>${D.unfiled.map(u => `<div class="row"><div class="grow">${esc(u.text)}${u.reason === 'other_owner' ? '<div style="margin-top:4px"><span class="pill b">Client of another sales person - check with sir</span></div>' : ''}</div></div>`).join('')}<div class="sub" style="font-size:13px;margin-top:6px">Send <b>hi</b> to the bot; it will ask which lead each one is about.</div></div>` : ''}
         ${bucket.length ? `<div class="card"><h2 style="margin-bottom:6px">Needs a date</h2>${[...bucket].sort((a, c) => (c.age_days || 0) - (a.age_days || 0)).slice(0, 2).map(t => `<div class="row"><span class="pill ${t.age_days >= 7 ? 'b' : t.age_days >= 2 ? 'w' : 'g'}">${t.age_days ? t.age_days + 'd' : 'New'}</span><div class="grow" style="font-weight:600">${esc(t.text)}</div><button class="btn" data-act="pick" data-id="${t.id}">Set date</button></div>`).join('')}${bucket.length > 2 ? `<a href="#bucket" style="display:block;padding-top:10px;border-top:1px solid var(--line);font-weight:600">See all ${bucket.length}</a>` : ''}</div>` : ''}
         <div class="card"><h2 style="margin-bottom:6px">Captured today</h2>${D.captured.length ? D.captured.map(h => `<div class="row"><div class="tm">${esc(h.at)}</div><div class="grow"><a href="#lead/${h.lead_id}" style="font-weight:600;text-decoration:none;color:var(--ink)">${esc(h.lead)}</a><div class="sub" style="font-size:13px">${esc(h.text)}</div></div></div>`).join('') : '<div class="empty">No notes yet today.</div>'}</div>
       </div>
@@ -288,7 +288,7 @@ function render() {
 }
 async function load() {
   const j = await api({ action: 'load' });
-  if (j.error === 'login') { $('#main').innerHTML = '<div class="card" style="max-width:460px"><h2>Open your dashboard link</h2><p class="sub">This page needs your personal link. Send <b>dashboard</b> to the AIOS bot on WhatsApp and open the link it replies with.</p></div>'; return false; }
+  if (j.error === 'login') { $('#main').innerHTML = '<div class="card" style="max-width:460px"><h2>Open your dashboard link</h2><p class="sub">This page needs your personal link. Send <b>dashboard</b> to the AIOS bot and open the link it replies with. Until WhatsApp is connected, send it on the bot test page.</p></div>'; return false; }
   if (j.error) { flash = j.error; if (D) render(); else $('#main').innerHTML = `<div class="err">${esc(j.error)}</div><button class="btn" onclick="boot()">Try again</button>`; return false; }
   D = j; return true;
 }
