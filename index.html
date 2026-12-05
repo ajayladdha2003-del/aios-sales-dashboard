@@ -87,7 +87,7 @@ nav.bot{display:none}
   nav.side{display:none}
   main{padding:16px 14px 96px}
   h1{font-size:23px}
-  nav.bot{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:6px 6px 12px;z-index:5}
+  nav.bot{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:6px 6px 12px;z-index:5}
   nav.bot a{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none;color:var(--mut);font-size:13px}
   nav.bot a.on{color:var(--brand2);font-weight:600}
   nav.bot a.on::after{content:"";width:20px;height:3px;border-radius:2px;background:var(--brand);margin-top:4px}
@@ -121,12 +121,14 @@ nav.bot{display:none}
     <a class="nv" href="#today" data-nav="today">Today <span class="cnt" id="nToday">0</span></a>
     <a class="nv" href="#bucket" data-nav="bucket">Bucket <span class="cnt" id="nBucket">0</span></a>
     <a class="nv" href="#leads" data-nav="leads">Leads <span class="cnt" id="nLeads">0</span></a>
+    <a class="nv" href="#funnels" data-nav="funnels">Funnels</a>
+    <a class="nv" href="#notes" data-nav="notes">All notes</a>
     <div class="who" id="who"></div>
   </nav>
   <main id="main"><p class="sub">Loading…</p></main>
 </div>
 <nav class="bot" aria-label="Main">
-  <a href="#today" data-nav="today">Today</a><a href="#bucket" data-nav="bucket">Bucket</a><a href="#leads" data-nav="leads">Leads</a>
+  <a href="#today" data-nav="today">Today</a><a href="#bucket" data-nav="bucket">Bucket</a><a href="#leads" data-nav="leads">Leads</a><a href="#funnels" data-nav="funnels">Funnels</a><a href="#notes" data-nav="notes">Notes</a>
 </nav>
 <button class="fab" data-act="newnote" id="fab" hidden>+ Add note</button>
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
@@ -270,8 +272,50 @@ function vLead() {
     </section></div>`;
 }
 
+function vFunnels() {
+  const live = D.leads.filter(l => l.status === 'active' || l.status === 'parked');
+  const cards = D.offerings.map(o => {
+    const st = D.stages.filter(s => s.track_id === o.track_id);
+    const mine = live.filter(l => l.offerings.some(x => x.offering === o.name));
+    const won = D.leads.filter(l => l.status === 'won' && l.offerings.some(x => x.offering === o.name)).length;
+    const lost = D.leads.filter(l => l.status === 'lost' && l.offerings.some(x => x.offering === o.name)).length;
+    const silent = mine.filter(l => (daysAgo(l.last_contact) ?? 999) >= 90).length;
+    const per = st.map(s => ({ s, n: mine.filter(l => l.offerings.some(x => x.offering === o.name && x.stage === s.name)).length }));
+    const max = Math.max(1, ...per.map(x => x.n));
+    return { o, mine, won, lost, silent, per, max };
+  }).filter(c => c.mine.length || c.won || c.lost);
+  return `<div class="grid" style="gap:16px"><header><h1>Funnels</h1><div class="sub">Your leads for each thing we sell, by stage. Tap a card to see the people.</div></header>
+    ${cards.length ? `<section class="grid g2">${cards.map(c => `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><h2>${esc(c.o.name)}</h2><div class="sub" style="font-size:13px">${c.mine.length} open lead${c.mine.length === 1 ? '' : 's'}${c.won ? ' · ' + c.won + ' won' : ''}${c.lost ? ' · ' + c.lost + ' lost' : ''}</div></div><span class="tag ${esc(c.o.track_id)}">${esc(c.o.track_id === 'discovery' ? 'Discovery' : c.o.track_id === 'free' ? 'Free' : 'Training')}</span></div>
+      <div style="display:grid;gap:8px;margin-top:14px">${c.per.map(x => `<div style="display:flex;align-items:center;gap:10px"><div style="flex:0 0 96px;font-size:13px;color:var(--mut)">${esc(x.s.name)}</div><div style="flex:1;height:12px;border-radius:99px;background:#E4E7EC"><div style="width:${Math.round(x.n / c.max * 100)}%;height:12px;border-radius:99px;background:var(--brand);opacity:${0.35 + 0.65 * (x.s.sort / c.per.length)}"></div></div><div style="flex:0 0 24px;text-align:right;font-weight:600">${x.n}</div></div>`).join('')}</div>
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:10px;border-top:1px solid var(--line)">${c.silent ? `<span style="color:var(--bad);font-weight:600">${c.silent} silent 3 months</span>` : '<span></span>'}<a href="#leads" data-act="seefunnel" data-v="${esc(c.o.name)}" style="font-weight:600">See the ${c.mine.length} people</a></div></div>`).join('')}</section>`
+      : '<div class="card"><div class="empty">No leads yet. Add one from the Leads screen or send a note to the bot.</div></div>'}
+    <p class="sub" style="font-size:13px">A funnel here is everyone tagged with that thing we sell. Event lists (for one training date) can come later.</p></div>`;
+}
+
+let NOTES = null, noteDay = null;
+function vNotes() {
+  if (!NOTES) return '<p class="sub">Loading…</p>';
+  const days = []; for (let i = 6; i >= 0; i--) days.push(addDays(NOTES.today, -i));
+  const by = d => NOTES.notes.filter(n => n.d === d);
+  const uf = d => NOTES.unfiled.filter(u => u.d === d);
+  const day = noteDay || NOTES.today;
+  const empties = days.filter(d => d !== NOTES.today && dObj(d).getUTCDay() !== 0 && !by(d).length && !uf(d).length);
+  const list = [...by(day).map(n => ({ ...n, _t: n.t })), ...uf(day).map(u => ({ ...u, _t: u.t, unf: true }))].sort((a, b) => b._t.localeCompare(a._t));
+  return `<div class="grid" style="gap:16px"><header><h1>All notes</h1><div class="sub">Everything you sent, day by day, and where it was filed.</div></header>
+    <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">${days.map(d => { const n = by(d).length + uf(d).length, empty = empties.includes(d), on = d === day;
+      return `<button data-act="nday" data-d="${d}" style="min-height:60px;border-radius:12px;border:1px solid ${on ? 'var(--ink)' : empty ? '#FDA29B' : '#D0D5DD'};background:${on ? 'var(--ink)' : empty ? 'var(--badbg)' : '#fff'};color:${on ? '#fff' : empty ? 'var(--bad)' : 'var(--ink)'};padding:0"><div style="font-size:11px;opacity:.8">${d === NOTES.today ? 'Today' : DAY[dObj(d).getUTCDay()] + ' ' + dObj(d).getUTCDate()}</div><div style="font-weight:600">${n}</div></button>`; }).join('')}</div>
+    ${empties.length ? `<div class="err" style="margin:0"><b>No notes on ${empties.map(d => nice(d)).join(', ')}.</b> If you had calls or meetings those days, add them now while you remember.</div>` : ''}
+    <div class="card"><h2 style="margin-bottom:6px">${day === NOTES.today ? 'Today' : long(day)} <span class="sub" style="font-size:13px;font-weight:400">· ${list.length} note${list.length === 1 ? '' : 's'}</span></h2>
+      ${list.length ? list.map(n => n.unf ? `<div class="row" style="align-items:flex-start;flex-wrap:wrap"><div class="tm">${esc(n.t)}</div><div class="grow" style="flex:1 1 220px"><div>${esc(n.text)}</div><div style="margin-top:6px"><span class="pill ${n.reason === 'other_owner' ? 'b' : 'w'}">${n.reason === 'other_owner' ? 'Client of another sales person' : 'Not filed yet - send hi to the bot'}</span></div></div></div>`
+        : `<div class="row" style="align-items:flex-start;flex-wrap:wrap"><div class="tm">${esc(n.t)}</div><div class="grow" style="flex:1 1 220px"><div>${esc(n.text)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><a class="pill g" style="text-decoration:none" href="#lead/${n.lead_id}">Saved on ${esc(n.lead)}</a>${(n.todos || []).map(td => `<span class="pill i">${td.due_date ? 'To-do on ' + nice(td.due_date) : 'To-do in bucket'}${td.status !== 'open' ? ' (' + esc(td.status) + ')' : ''}</span>`).join('')}<span class="pill g">${n.source_ref === 'dashboard' ? 'from dashboard' : 'from bot'} · ${esc(n.kind)}</span></div></div>
+          <button class="btn q" data-act="nhide" data-id="${n.id}" style="padding:0 8px;font-size:13px">Wrong lead?</button></div>`).join('')
+        : '<div class="empty">Nothing sent this day.</div>'}</div></div>`;
+}
+async function loadNotes() { const j = await api({ action: 'notes', days: 7 }); if (j.error) { flash = j.error; NOTES = { from: D.today, today: D.today, notes: [], unfiled: [] }; } else NOTES = j; }
 // --- render + routing
-function route() { const h = location.hash.replace('#', '') || 'today'; const m = h.match(/^lead\/(\d+)$/); return m ? { v: 'lead', id: +m[1] } : { v: ['today', 'bucket', 'leads'].includes(h) ? h : 'today' }; }
+function route() { const h = location.hash.replace('#', '') || 'today'; const m = h.match(/^lead\/(\d+)$/); return m ? { v: 'lead', id: +m[1] } : { v: ['today', 'bucket', 'leads', 'funnels', 'notes'].includes(h) ? h : 'today' }; }
 function render() {
   const r = route();
   if (!D) return;
@@ -282,7 +326,7 @@ function render() {
   $('#who').textContent = D.me.name;
   $('#fab').hidden = false;
   $('#testbar').innerHTML = D.me.test ? '<div class="testbar">Test account · dummy data</div>' : '';
-  const body = r.v === 'today' ? vToday() : r.v === 'bucket' ? vBucket() : r.v === 'leads' ? vLeads() : vLead();
+  const body = r.v === 'today' ? vToday() : r.v === 'bucket' ? vBucket() : r.v === 'leads' ? vLeads() : r.v === 'funnels' ? vFunnels() : r.v === 'notes' ? vNotes() : vLead();
   $('#main').innerHTML = (flash ? `<div class="err" role="alert">${esc(flash)}</div>` : '') + body;
   flash = '';
 }
@@ -293,9 +337,9 @@ async function load() {
   D = j; return true;
 }
 async function loadLead(id) { const j = await api({ action: 'lead', id }); if (j.error) { flash = j.error === 'not found' ? 'That lead is not in your list.' : j.error; LEAD = null; location.hash = '#leads'; return; } LEAD = j; }
-async function boot() { if (!(await load())) return; const r = route(); if (r.v === 'lead') await loadLead(r.id); render(); }
-async function refresh() { await load(); const r = route(); if (r.v === 'lead') await loadLead(r.id); render(); }
-window.addEventListener('hashchange', async () => { const r = route(); if (r.v === 'lead') { LEAD = null; render(); await loadLead(r.id); } render(); window.scrollTo(0, 0); });
+async function boot() { if (!(await load())) return; const r = route(); if (r.v === 'lead') await loadLead(r.id); if (r.v === 'notes') await loadNotes(); render(); }
+async function refresh() { await load(); const r = route(); if (r.v === 'lead') await loadLead(r.id); if (r.v === 'notes') await loadNotes(); render(); }
+window.addEventListener('hashchange', async () => { const r = route(); if (r.v === 'lead') { LEAD = null; render(); await loadLead(r.id); } if (r.v === 'notes') { NOTES = null; noteDay = null; render(); await loadNotes(); } render(); window.scrollTo(0, 0); });
 
 // --- actions
 async function act(body) { const j = await api(body); if (j.error) flash = j.error === 'login' ? 'Your link has expired. Send "dashboard" to the bot for a new one.' : j.error; await refresh(); return !j.error; }
@@ -373,6 +417,9 @@ document.addEventListener('click', e => {
   if (a === 'newnote') return newNote();
   if (a === 'nnsave') return saveNewNote();
   if (a === 'addlead') return addLead();
+  if (a === 'seefunnel') { filter.off = b.dataset.v; filter.silent = false; filter.q = ''; return; }
+  if (a === 'nday') { noteDay = b.dataset.d; return render(); }
+  if (a === 'nhide') return confirmBox('Hide this note? Use this when it was saved on the wrong lead. It is kept in the records, not deleted. Send it again with the right name.', 'Hide note', () => act({ action: 'note_hide', id }));
   if (a === 'alsave') return saveLead(b);
   if (a === 'done' || a === 'reopen' || a === 'drop') { if (a === 'drop') confirmBox('Drop this item? It will leave your bucket.', 'Drop', () => act({ action: 'todo', op: 'drop', id })); else act({ action: 'todo', op: a, id }); }
   else if (a === 'date') act({ action: 'todo', op: 'date', id, date: b.dataset.d });
