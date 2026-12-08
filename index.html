@@ -17,20 +17,22 @@ h1{font-size:28px;letter-spacing:-.4px}h2{font-size:18px;font-weight:600}
 a{color:var(--brand)}
 button{font:inherit;cursor:pointer}
 .app{display:flex;min-height:100vh}
-nav.side{flex:0 0 210px;background:var(--ink);color:#D0D5DD;padding:24px 14px;display:flex;flex-direction:column;gap:4px}
+nav.side{flex:0 0 210px;background:var(--ink);color:#D0D5DD;padding:24px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto}
 nav.side .logo{font-family:"Space Grotesk";font-weight:700;font-size:19px;color:#fff;padding:0 10px 18px}
 nav a.nv{display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border-radius:10px;color:#D0D5DD;text-decoration:none;min-height:44px}
 nav a.nv.on{background:var(--brand);color:#fff;font-weight:600}
 nav .cnt{font-size:12px;background:#1D2939;color:#fff;border-radius:999px;padding:1px 8px}
 nav a.nv.on .cnt{background:#fff;color:var(--brand2)}
 nav .who{margin-top:auto;font-size:12px;color:#98A2B3;padding:10px}
-main{flex:1;min-width:0;padding:24px 28px 90px;max-width:1180px}
+main{flex:1;min-width:0;padding:24px 28px 90px;max-width:1500px;margin-inline:auto;width:100%}
 .sub{color:var(--mut)}
 .grid{display:grid;gap:14px}
 .g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .card{background:var(--card);border-radius:16px;padding:18px 20px}
 .hero{background:var(--brand);color:#fff}
+.hero.od{background:var(--bad)}
+.hero.od .k{color:#FEE4E2}
 .hero .k{font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:#E0E7FF}
 .hero .t{font-family:"Space Grotesk";font-size:24px;font-weight:700;line-height:1.15;margin:6px 0}
 .big{font-family:"Space Grotesk";font-size:38px;font-weight:700;line-height:1}
@@ -241,12 +243,13 @@ function leadRows(rows) {
 function vLead() {
   if (!LEAD) return '<p class="sub">Loading…</p>';
   const l = LEAD.lead, ex = Object.entries(l.extra || {});
+  const t0 = LEAD.todos[0], od = !!(t0 && t0.due_date && t0.due_date < D.today);
   return `<div class="grid" style="gap:16px">
     <a href="#leads" style="font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center">‹ All leads</a>
     <header style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div style="flex:1 1 260px"><h1>${esc(l.name)}</h1><div class="sub">${esc(l.company || 'No company')}${l.status !== 'active' ? ` · <b>${esc(l.status)}</b>${l.lost_reason ? ' (' + esc(l.lost_reason) + ')' : ''}${l.parked_until ? ' until ' + nice(l.parked_until) : ''}` : ''}</div></div>
       <button class="btn" data-act="edit">Edit details</button></header>
-    ${LEAD.todos[0] ? `<div class="card hero"><div class="k">Next step · ${LEAD.todos[0].due_date ? nice(LEAD.todos[0].due_date) + (LEAD.todos[0].due_time ? ' ' + LEAD.todos[0].due_time : '') : 'no date yet'}</div><div class="t">${esc(LEAD.todos[0].text)}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn w" data-act="done" data-id="${LEAD.todos[0].id}">Mark done</button><button class="btn o" data-act="pick" data-id="${LEAD.todos[0].id}">${LEAD.todos[0].due_date ? 'Move date' : 'Set date'}</button></div></div>` : ''}
+    ${t0 ? `<div class="card hero${od ? ' od' : ''}"><div class="k">${od ? 'Overdue' : 'Next step'} · ${t0.due_date ? nice(t0.due_date) + (t0.due_time ? ' ' + t0.due_time : '') : 'no date yet'}</div><div class="t">${esc(t0.text)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn w" data-act="done" data-id="${t0.id}">Mark done</button><button class="btn o" data-act="pick" data-id="${t0.id}">${t0.due_date ? 'Move date' : 'Set date'}</button></div></div>` : ''}
     ${LEAD.offerings.map(o => { const st = D.stages.filter(s => s.track_id === o.track_id);
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="tag ${esc(o.track_id)}">${esc(o.offering)}</span>
         <label style="flex-direction:row;align-items:center;gap:8px">Stage <select data-act="stage" data-lo="${o.id}" style="width:auto">${st.map(s => `<option value="${s.id}" ${s.id == o.stage_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
@@ -258,7 +261,6 @@ function vLead() {
           <label>Note<textarea id="noteText" placeholder="Spoke to him, wants the plan by Monday"></textarea></label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:flex-end"><label style="flex:1 1 150px">To-do date (optional)<input type="date" id="noteDate" min="${D.today}"></label><button class="btn d" data-act="note">Save note</button></div>
           <div id="noteErr" class="sub" style="color:var(--bad);font-size:13px;margin-top:6px"></div></div>
-        <div class="card"><h2 style="margin-bottom:10px">Everything that happened</h2>${LEAD.history.map((h, i) => `<div class="tl"><div class="dot"><b></b>${i < LEAD.history.length - 1 ? '<i></i>' : ''}</div><div class="grow" style="min-width:0"><div class="sub" style="font-size:12px">${nice(h.d)} ${h.t} · ${esc(h.kind)}</div><div>${esc(h.text)}</div></div></div>`).join('') || '<div class="empty">No history.</div>'}</div>
       </div>
       <div class="grid">
         <details class="card" ${innerWidth > 820 ? 'open' : ''}><summary><h2>Details</h2></summary><div class="kv" style="margin-top:10px">
@@ -269,7 +271,8 @@ function vLead() {
         ${LEAD.others.length ? `<div class="card"><h2 style="margin-bottom:6px">Other people here</h2>${LEAD.others.map(o => `<a class="lead" href="#lead/${o.id}">${esc(o.name)}</a>`).join('')}</div>` : ''}
         <div class="card"><button class="btn" data-act="archive" style="color:var(--bad);border-color:#FDA29B">${l.status === 'archived' ? 'Restore this lead' : 'Remove from my lists'}</button><div class="sub" style="font-size:13px;margin-top:6px">${l.status === 'archived' ? 'Brings the lead back to your lists.' : 'The lead is archived, not deleted. Its history is kept.'}</div></div>
       </div>
-    </section></div>`;
+    </section>
+    <div class="card"><h2 style="margin-bottom:10px">Everything that happened</h2>${LEAD.history.map((h, i) => `<div class="tl"><div class="dot"><b></b>${i < LEAD.history.length - 1 ? '<i></i>' : ''}</div><div class="grow" style="min-width:0"><div class="sub" style="font-size:12px">${nice(h.d)} ${h.t} · ${esc(h.kind)}</div><div>${esc(h.text)}</div></div></div>`).join('') || '<div class="empty">No history.</div>'}</div></div>`;
 }
 
 function vFunnels() {
